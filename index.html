@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Calculator Pro</title>
+   <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="particles" id="particles"></div>
+
+    <div class="calculator">
+        <button class="toggle-history" onclick="toggleHistory()">📊</button>
+        
+        <div class="history" id="history">
+            <h3>History</h3>
+            <div id="historyList"></div>
+        </div>
+
+        <h1>✨ Calculator Pro</h1>
+        
+        <div class="display">
+            <div class="display-previous" id="previousOperand"></div>
+            <div class="display-current" id="currentOperand">0</div>
+        </div>
+        
+        <div class="buttons">
+            <button class="btn-clear" onclick="calculator.clear()">AC</button>
+            <button class="btn-delete" onclick="calculator.delete()">⌫</button>
+            <button class="btn-operator" onclick="calculator.chooseOperation('÷')">÷</button>
+            <button class="btn-operator" onclick="calculator.chooseOperation('×')">×</button>
+            
+            <button class="btn-number" onclick="calculator.appendNumber('7')">7</button>
+            <button class="btn-number" onclick="calculator.appendNumber('8')">8</button>
+            <button class="btn-number" onclick="calculator.appendNumber('9')">9</button>
+            <button class="btn-operator" onclick="calculator.chooseOperation('-')">-</button>
+            
+            <button class="btn-number" onclick="calculator.appendNumber('4')">4</button>
+            <button class="btn-number" onclick="calculator.appendNumber('5')">5</button>
+            <button class="btn-number" onclick="calculator.appendNumber('6')">6</button>
+            <button class="btn-operator" onclick="calculator.chooseOperation('+')">+</button>
+            
+            <button class="btn-number" onclick="calculator.appendNumber('1')">1</button>
+            <button class="btn-number" onclick="calculator.appendNumber('2')">2</button>
+            <button class="btn-number" onclick="calculator.appendNumber('3')">3</button>
+            <button class="btn-equals" onclick="calculator.compute()" rowspan="2">=</button>
+            
+            <button class="btn-number btn-zero" onclick="calculator.appendNumber('0')">0</button>
+            <button class="btn-number" onclick="calculator.appendNumber('.')">.</button>
+        </div>
+    </div>
+
+    <script>
+      
+        function createParticles() {
+            const particlesContainer = document.getElementById('particles');
+            const particleCount = 50;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.top = Math.random() * 100 + '%';
+                particle.style.animationDelay = Math.random() * 6 + 's';
+                particle.style.animationDuration = (Math.random() * 3 + 3) + 's';
+                particlesContainer.appendChild(particle);
+            }
+        }
+
+        class Calculator {
+            constructor(previousOperandElement, currentOperandElement) {
+                this.previousOperandElement = previousOperandElement;
+                this.currentOperandElement = currentOperandElement;
+                this.history = JSON.parse(localStorage.getItem('calculatorHistory')) || [];
+                this.clear();
+                this.updateHistoryDisplay();
+            }
+
+            clear() {
+                this.currentOperand = '';
+                this.previousOperand = '';
+                this.operation = undefined;
+                this.shouldResetScreen = false;
+                this.removeActiveOperator();
+                this.playSound('clear');
+            }
+
+            delete() {
+                if (this.currentOperand === 'Error') {
+                    this.clear();
+                    return;
+                }
+                this.currentOperand = this.currentOperand.toString().slice(0, -1);
+                this.playSound('delete');
+            }
+
+            appendNumber(number) {
+                if (this.shouldResetScreen) {
+                    this.currentOperand = '';
+                    this.shouldResetScreen = false;
+                }
+                
+                if (this.currentOperand === 'Error') {
+                    this.clear();
+                }
+                
+                if (number === '.' && this.currentOperand.includes('.')) return;
+                if (this.currentOperand.length >= 15) return;
+                
+                this.currentOperand = this.currentOperand.toString() + number.toString();
+                this.playSound('number');
+                this.addPulseEffect();
+            }
+
+            chooseOperation(operation) {
+                if (this.currentOperand === 'Error') {
+                    this.clear();
+                    return;
+                }
+                
+                if (this.currentOperand === '') {
+                    if (this.previousOperand !== '') {
+                        this.operation = operation;
+                        this.setActiveOperator(operation);
+                        return;
+                    }
+                    return;
+                }
+                
+                if (this.previousOperand !== '' && !this.shouldResetScreen) {
+                    this.compute();
+                }
+                
+                this.operation = operation;
+                this.previousOperand = this.currentOperand;
+                this.shouldResetScreen = true;
+                this.setActiveOperator(operation);
+                this.playSound('operator');
+            }
+
+            compute() {
+                let computation;
+                const prev = parseFloat(this.previousOperand);
+                const current = parseFloat(this.currentOperand);
+                
+                if (isNaN(prev) || isNaN(current)) return;
+                
+                const expression = `${prev} ${this.operation} ${current}`;
+                
+                try {
+                    switch (this.operation) {
+                        case '+':
+                            computation = prev + current;
+                            break;
+                        case '-':
+                            computation = prev - current;
+                            break;
+                        case '×':
+                            computation = prev * current;
+                            break;
+                        case '÷':
+                            if (current === 0) {
+                                throw new Error('Cannot divide by zero');
+                            }
+                            computation = prev / current;
+                            break;
+                        default:
+                            return;
+                    }
+                    
+                    if (!isFinite(computation)) {
+                        throw new Error('Result too large');
+                    }
+                    
+                    computation = Math.round((computation + Number.EPSILON) * 100000000) / 100000000;
+                    
+                    if (computation.toString().length > 15) {
+                        if (Number.isInteger(computation)) {
+                            computation = computation.toExponential(6);
+                        } else {
+                            computation = parseFloat(computation.toFixed(10));
+                        }
+                    }
+                    
+                    // Add to history
+                    this.addToHistory(`${expression} = ${computation}`);
+                    this.playSound('equals');
+                    
+                } catch (error) {
+                    this.currentOperand = 'Error';
+                    this.previousOperand = '';
+                    this.operation = undefined;
+                    this.removeActiveOperator();
+                    this.playSound('error');
+                    this.updateDisplay();
+                    return;
+                }
+                
+                this.currentOperand = computation;
+                this.operation = undefined;
+                this.previousOperand = '';
+                this.shouldResetScreen = true;
+                this.removeActiveOperator();
+                this.addPulseEffect();
+            }
+
+            addToHistory(calculation) {
+                this.history.unshift(calculation);
+                if (this.history.length > 10) {
+                    this.history.pop();
+                }
+                localStorage.setItem('calculatorHistory', JSON.stringify(this.history));
+                this.updateHistoryDisplay();
+            }
+
+            updateHistoryDisplay() {
+                const historyList = document.getElementById('historyList');
+                historyList.innerHTML = '';
+                
+                this.history.forEach(item => {
+                    const historyItem = document.createElement('div');
+                    historyItem.className = 'history-item';
+                    historyItem.textContent = item;
+                    historyList.appendChild(historyItem);
+                });
+            }
+
+            getDisplayNumber(number) {
+                const stringNumber = number.toString();
+                const integerDigits = parseFloat(stringNumber.split('.')[0]);
+                const decimalDigits = stringNumber.split('.')[1];
+                let integerDisplay;
+                
+                if (isNaN(integerDigits)) {
+                    integerDisplay = '';
+                } else {
+                    integerDisplay = integerDigits.toLocaleString('en', {
+                        maximumFractionDigits: 0
+                    });
+                }
+                
+                if (decimalDigits != null) {
+                    return `${integerDisplay}.${decimalDigits}`;
+                } else {
+                    return integerDisplay;
+                }
+            }
+
+            setActiveOperator(operation) {
+                this.removeActiveOperator();
+                const operatorButtons = document.querySelectorAll('.btn-operator');
+                operatorButtons.forEach(button => {
+                    if (button.textContent === operation) {
+                        button.classList.add('active');
+                    }
+                });
+            }
+
+            removeActiveOperator() {
+                const operatorButtons = document.querySelectorAll('.btn-operator');
+                operatorButtons.forEach(button => {
+                    button.classList.remove('active');
+                });
+            }
+
+            addPulseEffect() {
+                this.currentOperandElement.classList.add('pulse');
+                setTimeout(() => {
+                    this.currentOperandElement.classList.remove('pulse');
+                }, 300);
+            }
+
+            playSound(type) {
+                // Create audio context for button sounds
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                const frequencies = {
+                    number: 800,
+                    operator: 600,
+                    equals: 1000,
+                    clear: 400,
+                    delete: 500,
+                    error: 200
+                };
+                
+                oscillator.frequency.setValueAtTime(frequencies[type] || 600, audioContext.currentTime);
+                oscillator.type = 'sine';
+                
+                gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.1, audioContext.currentTime + 0.01);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.1);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + 0.1);
+            }
+
+            updateDisplay() {
+                if (this.currentOperand === 'Error') {
+                    this.currentOperandElement.textContent = 'Error';
+                    this.currentOperandElement.classList.add('error');
+                } else {
+                    this.currentOperandElement.classList.remove('error');
+                    this.currentOperandElement.textContent = this.currentOperand === '' ? '0' : this.getDisplayNumber(this.currentOperand);
+                }
+                
+                if (this.operation != null) {
+                    this.previousOperandElement.textContent = `${this.getDisplayNumber(this.previousOperand)} ${this.operation}`;
+                } else {
+                    this.previousOperandElement.textContent = '';
+                }
+            }
+        }
+
+        // Initialize calculator
+        const previousOperandElement = document.getElementById('previousOperand');
+        const currentOperandElement = document.getElementById('currentOperand');
+        const calculator = new Calculator(previousOperandElement, currentOperandElement);
+
+        // Create particles on load
+        createParticles();
+
+        // Update display initially
+        calculator.updateDisplay();
+
+        // Override calculator methods to include display updates
+        const originalMethods = {
+            clear: calculator.clear,
+            delete: calculator.delete,
+            appendNumber: calculator.appendNumber,
+            chooseOperation: calculator.chooseOperation,
+            compute: calculator.compute
+        };
+
+        calculator.clear = function() {
+            originalMethods.clear.call(this);
+            this.updateDisplay();
+        };
+
+        calculator.delete = function() {
+            originalMethods.delete.call(this);
+            this.updateDisplay();
+        };
+
+        calculator.appendNumber = function(number) {
+            originalMethods.appendNumber.call(this, number);
+            this.updateDisplay();
+        };
+
+        calculator.chooseOperation = function(operation) {
+            originalMethods.chooseOperation.call(this, operation);
+            this.updateDisplay();
+        };
+
+        calculator.compute = function() {
+            originalMethods.compute.call(this);
+            this.updateDisplay();
+        };
+
+        // History toggle function
+        function toggleHistory() {
+            const history = document.getElementById('history');
+            history.classList.toggle('show');
+        }
+
+        // Keyboard support with enhanced functionality
+        document.addEventListener('keydown', function(event) {
+            const key = event.key;
+            
+            if ('0123456789.+-*/=Enter'.includes(key) || key === 'Backspace' || key === 'Delete' || key === 'Escape' || key === 'h' || key === 'H') {
+                event.preventDefault();
+            }
+            
+            if ('0123456789'.includes(key)) {
+                calculator.appendNumber(key);
+            } else if (key === '.') {
+                calculator.appendNumber('.');
+            } else if (key === '+') {
+                calculator.chooseOperation('+');
+            } else if (key === '-') {
+                calculator.chooseOperation('-');
+            } else if (key === '*') {
+                calculator.chooseOperation('×');
+            } else if (key === '/') {
+                calculator.chooseOperation('÷');
+            } else if (key === '=' || key === 'Enter') {
+                calculator.compute();
+            } else if (key === 'Backspace') {
+                calculator.delete();
+            } else if (key === 'Delete' || key === 'Escape') {
+                calculator.clear();
+            } else if (key === 'h' || key === 'H') {
+                toggleHistory();
+            }
+        });
+
+        // Enhanced button feedback
+        document.querySelectorAll('button').forEach(button => {
+            button.addEventListener('mousedown', function() {
+                this.style.transform = 'scale(0.95) translateY(-1px)';
+            });
+            
+            button.addEventListener('mouseup', function() {
+                this.style.transform = '';
+            });
+            
+            button.addEventListener('mouseleave', function() {
+                this.style.transform = '';
+            });
+        });
+
+        // Add ripple effect to buttons
+        document.querySelectorAll('button').forEach(button => {
+            button.addEventListener('click', function(e) {
+                const ripple = document.createElement('span');
+                const rect = this.getBoundingClientRect();
+                const size = Math.max(rect.width, rect.height);
+                const x = e.clientX - rect.left - size / 2;
+                const y = e.clientY - rect.top - size / 2;
+                
+                ripple.style.width = ripple.style.height = size + 'px';
+                ripple.style.left = x + 'px';
+                ripple.style.top = y + 'px';
+                ripple.classList.add('ripple');
+                
+                this.appendChild(ripple);
+                
+                setTimeout(() => {
+                    ripple.remove();
+                }, 600);
+            });
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'971619b123791b6e',t:'MTc1NTU2OTI3OC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
